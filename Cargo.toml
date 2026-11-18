@@ -1,0 +1,70 @@
+[package]
+name = "bzip2-turbo-rs"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+authors = ["Hacer-Bark <hacer.bark@proton.me>"]
+license = "0BSD OR Apache-2.0"
+description = "A fast bzip2 codec in safe Rust"
+documentation = "https://docs.rs/bzip2-turbo-rs"
+keywords = ["bzip2", "bz2", "compression", "bwt", "decompression"]
+categories = ["compression", "no-std"]
+include = ["/src", "/LICENSE-*", "/README.md"]
+
+[workspace]
+exclude = ["fuzz"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[features]
+## `std::io` adapters over the streaming encoder and decoder.
+std = []
+
+[dev-dependencies]
+rand = "0.10"
+criterion = { version = "0.8", features = ["html_reports"] }
+# libbz2-rs-sys, the Rust port of libbzip2.
+bzip2 = "0.6"
+# The C libbzip2.
+bzip2-c = { package = "bzip2", version = "0.5" }
+bzip2-rs = "0.1"
+# The 7-Zip codec port that holds the `bzip2-turbo` name.
+bzip2-turbo = "0.2"
+
+[lints.rust]
+warnings = "deny"
+future_incompatible = { level = "deny", priority = -1 }
+unused = { level = "deny", priority = -1 }
+missing_docs = "deny"
+missing_debug_implementations = "deny"
+unreachable_pub = "deny"
+unsafe_code = "deny"
+unexpected_cfgs = { level = "deny", check-cfg = ['cfg(docsrs)'] }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+nursery = { level = "deny", priority = -1 }
+cargo = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+exit = "deny"
+redundant_pub_crate = "allow"
+cargo_common_metadata = "allow"
+
+[lints.rustdoc]
+all = { level = "deny", priority = -1 }
+broken_intra_doc_links = "deny"
+
+[profile.bench]
+debug = true
+
+[[bench]]
+name = "compression_bench"
+harness = false
