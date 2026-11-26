@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Pre-1.0, a minor bump (`0.x`) is where breaking changes land; patch releases stay
 compatible.
 
+## [0.1.1] - 2026-11-26
+
+### Changed
+
+* The `repository` field links to
+  [tee-git.com/hacer-bark/bzip2-turbo](https://tee-git.com/hacer-bark/bzip2-turbo).
+* A shorter README.
+
 ## [0.1.0] - 2026-11-18
 
 ### Added
