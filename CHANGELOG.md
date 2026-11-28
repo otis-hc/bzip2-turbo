@@ -8,6 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Pre-1.0, a minor bump (`0.x`) is where breaking changes land; patch releases stay
 compatible.
 
+## [0.2.0] - 2026-11-28
+
+### Changed
+
+* **Breaking:** `std` is now a default feature. `no_std` users need
+  `default-features = false`.
+* CRC-32/BZIP2 comes from
+  [`crc-turbo-rs`](https://crates.io/crates/crc-turbo-rs), SIMD-folded where
+  the CPU supports it, in place of slicing-by-16 tables. The CRC was about 2%
+  of decode time, so decoding gains about that much.
+* The MSRV is 1.93, as `crc-turbo-rs` requires.
+* The published crate includes the integration tests.
+
 ## [0.1.1] - 2026-11-26
 
 ### Changed

@@ -11,8 +11,9 @@ faster.**
 * **Same output size** as libbzip2. Any bzip2 decoder reads it.
 * **Linear-time sorting.** SA-IS sorts any input in linear time, including repetitive data.
   It's 2.8× faster than libbzip2 on XML.
-* **Safe.** `#![forbid(unsafe_code)]`, `no_std` with `alloc`, no runtime dependencies.
-* **Streaming.** Works in pieces of any size, with `Read`/`Write` adapters under `std`.
+* **Safe.** `#![forbid(unsafe_code)]`, `no_std` with `alloc` (`default-features = false`).
+  One dependency: [`crc-turbo-rs`](https://crates.io/crates/crc-turbo-rs) for SIMD CRC-32.
+* **Streaming.** Works in pieces of any size, with `Read`/`Write` adapters under `std` (on by default).
 
 ## Quick start
 
@@ -60,14 +61,14 @@ libbzip2's level-9 stream.
 
 | Library | Lang | `unsafe` | Level 1 | Level 9 | Decode |
 | :--- | :---: | :---: | ---: | ---: | ---: |
-| **bzip2-turbo-rs** | Rust | none | 23.8 (37.30%) | 24.8 (**33.66%**) | 68.1 |
-| [bzip2-turbo](https://crates.io/crates/bzip2-turbo) 0.2 | Rust | yes | **29.3** (**37.14%**) | **30.4** (**33.66%**) | **69.3** |
-| [libbzip2](https://sourceware.org/bzip2/) | C | — | 19.9 (**37.14%**) | 19.6 (33.67%) | 40.9 |
-| [libbz2-rs-sys](https://crates.io/crates/libbz2-rs-sys) | Rust | yes | 21.6 (**37.14%**) | 21.2 (33.67%) | 44.3 |
-| [bzip2-rs](https://crates.io/crates/bzip2-rs) | Rust | none | — | — | 44.8 |
+| **bzip2-turbo-rs** | Rust | none | 23.9 (37.30%) | 25.0 (**33.66%**) | 70.2 |
+| [bzip2-turbo](https://crates.io/crates/bzip2-turbo) | Rust | yes | **28.9** (**37.14%**) | **30.1** (**33.66%**) | **70.6** |
+| [libbzip2](https://sourceware.org/bzip2/) | C | — | 19.9 (**37.14%**) | 19.5 (33.67%) | 41.1 |
+| [libbz2-rs-sys](https://crates.io/crates/libbz2-rs-sys) | Rust | yes | 21.6 (**37.14%**) | 21.0 (33.67%) | 45.1 |
+| [bzip2-rs](https://crates.io/crates/bzip2-rs) | Rust | none | — | — | 45.0 |
 
 How much faster than libbzip2 it is depends on the input. Level 9 relative to libbzip2:
-`xml` 2.78×, `dickens` 1.27×, `ooffice` 1.03×, `x-ray` 0.94×. The 7-Zip port
+`xml` 2.78×, `dickens` 1.29×, `ooffice` 1.05×, `x-ray` 0.95×. The 7-Zip port
 `bzip2-turbo` is ~20% faster still, but it uses `unsafe` and is LGPL-licensed.
 
 <details>

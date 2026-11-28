@@ -1,8 +1,8 @@
 [package]
 name = "bzip2-turbo-rs"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.93"
 authors = ["Hacer-Bark <hacer.bark@proton.me>"]
 license = "0BSD OR Apache-2.0"
 description = "A fast bzip2 codec in safe Rust"
@@ -10,7 +10,7 @@ repository = "https://tee-git.com/hacer-bark/bzip2-turbo"
 documentation = "https://docs.rs/bzip2-turbo-rs"
 keywords = ["bzip2", "bz2", "compression", "bwt", "decompression"]
 categories = ["compression", "no-std"]
-include = ["/src", "/LICENSE-*", "/README.md"]
+include = ["/src", "/tests","/LICENSE-*", "/README.md"]
 
 [workspace]
 exclude = ["fuzz"]
@@ -20,8 +20,12 @@ all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
+default = ["std"]
 ## `std::io` adapters over the streaming encoder and decoder.
-std = []
+std = ["crc-turbo-rs/std"]
+
+[dependencies]
+crc-turbo-rs = { version = "0.1", default-features = false }
 
 [dev-dependencies]
 rand = "0.10"

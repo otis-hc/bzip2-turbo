@@ -250,6 +250,7 @@ fn read_stream_header(br: &mut BitReader<'_>, next: bool) -> Result<Option<u8>, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::crc::checksum;
     use crate::{Level, compress};
     use rand::RngExt;
     use std::io::Read;
@@ -285,9 +286,7 @@ mod tests {
             }
         };
         assert_ne!(data, expected);
-        let mut crc = Crc::new();
-        crc.update(&expected);
-        let crc = u64::from(crc.finish());
+        let crc = u64::from(checksum(&expected));
 
         let mut stream = compress(&data, Level::DEFAULT);
         set_bits(&mut stream, 32 + 48, 32, crc);

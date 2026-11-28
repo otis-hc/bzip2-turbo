@@ -3,10 +3,13 @@
 //! A bzip2 codec in safe Rust, built for throughput on whole buffers, with
 //! a streaming API on top.
 //!
-//! The crate is `#![forbid(unsafe_code)]`, `no_std` (it needs `alloc`), and
-//! has no runtime dependencies. Its output is a standard bzip2 stream that
-//! any bzip2 decoder reads, and it reads any bzip2 stream, including
-//! concatenated streams and the obsolete randomised blocks.
+//! The crate is `#![forbid(unsafe_code)]` and `no_std` (it needs `alloc`;
+//! the default `std` feature adds the [`io`] adapters). Its one dependency is
+//! [`crc-turbo-rs`](https://docs.rs/crc-turbo-rs), for SIMD CRC-32.
+//!
+//! Its output is a standard bzip2 stream that any bzip2 decoder reads, and it
+//! reads any bzip2 stream, including concatenated streams and the obsolete
+//! randomised blocks.
 //!
 //! ## Usage
 //!

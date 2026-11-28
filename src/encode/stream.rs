@@ -218,8 +218,10 @@ impl CompressStream {
 
     fn write_block(&mut self) {
         let mut w = BitWriter::resume(&mut self.out, self.bits);
-        let crc = core::mem::replace(&mut self.crc, Crc::new());
-        self.combined = combine(self.combined, self.compressor.write_block(crc, &mut w));
+        let crc = self.crc.finish();
+        self.crc = Crc::new();
+        self.compressor.write_block(crc, &mut w);
+        self.combined = combine(self.combined, crc);
         self.bits = w.suspend();
         self.compressor.rle.clear();
     }

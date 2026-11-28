@@ -12,7 +12,7 @@ mod stream;
 use alloc::vec::Vec;
 
 use crate::Error;
-use crate::crc::{Crc, combine};
+use crate::crc::{checksum, combine};
 use crate::tables::{END_MAGIC, STREAM_MAGIC, max_block_len};
 use bitwriter::BitWriter;
 use block::BlockEncoder;
@@ -153,9 +153,9 @@ impl Compressor {
         while !rest.is_empty() {
             self.rle.clear();
             let used = rle::fill_block(rest, &mut self.rle, max, false);
-            let mut crc = Crc::new();
-            crc.update(&rest[..used]);
-            combined = combine(combined, self.write_block(crc, &mut w));
+            let crc = checksum(&rest[..used]);
+            self.write_block(crc, &mut w);
+            combined = combine(combined, crc);
             rest = &rest[used..];
         }
         write_end(w, combined);
@@ -172,12 +172,9 @@ impl Compressor {
         max_block_len(self.level.0) - 19
     }
 
-    /// Writes the block in `self.rle`, whose input had CRC `crc`, and
-    /// returns the block's CRC.
-    fn write_block(&mut self, crc: Crc, w: &mut BitWriter<'_>) -> u32 {
-        let crc = crc.finish();
+    /// Writes the block in `self.rle`, whose input had CRC `crc`.
+    fn write_block(&mut self, crc: u32, w: &mut BitWriter<'_>) {
         self.block.write(&self.rle, crc, w);
-        crc
     }
 }
 
