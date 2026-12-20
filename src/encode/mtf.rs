@@ -29,43 +29,37 @@ impl Mtf {
         for &byte in bwt {
             self.in_use[usize::from(byte)] = true;
         }
-        let mut seq = [0u8; 256];
-        let mut order = [0u8; 256];
-        let mut used = 0;
-        for (byte, &in_use) in self.in_use.iter().enumerate() {
+        // Each byte's place in the move-to-front list. Unused bytes sit at
+        // 255, past any position a used byte can move from.
+        let mut rank = [u8::MAX; 256];
+        let mut count = 0;
+        for (r, &in_use) in rank.iter_mut().zip(&self.in_use) {
             if in_use {
-                seq[byte] = used as u8;
-                order[used] = used as u8;
-                used += 1;
+                *r = count as u8;
+                count += 1;
             }
         }
-        let eob = used as u16 + 1;
-        self.alpha_size = used + 2;
+        let eob = count as u16 + 1;
+        self.alpha_size = count + 2;
 
         self.symbols.clear();
         self.freq = [0; MAX_ALPHA_SIZE];
         let mut zeros = 0u32;
         for &byte in bwt {
-            let s = seq[usize::from(byte)];
-            if order[0] == s {
+            let pos = rank[usize::from(byte)];
+            if pos == 0 {
                 zeros += 1;
                 continue;
             }
             self.push_run(zeros);
             zeros = 0;
-            // Search and shift at once; `s` is in `order`, not at its front.
-            let mut carry = order[0];
-            let mut pos = 0;
-            loop {
-                pos += 1;
-                let next = core::mem::replace(&mut order[pos], carry);
-                if next == s {
-                    break;
-                }
-                carry = next;
+            // Everything in front moves back one: no search, no branch.
+            // `r + (r < pos)` as unsigned min/max, which SSE2 has.
+            for r in &mut rank {
+                *r = (*r).max(r.wrapping_add(1).min(pos));
             }
-            order[0] = s;
-            self.push(pos as u16 + 1);
+            rank[usize::from(byte)] = 0;
+            self.push(u16::from(pos) + 1);
         }
         self.push_run(zeros);
         self.push(eob);

@@ -28,10 +28,8 @@ impl Bwt {
         self.rotated.clear();
         self.rotated.extend_from_slice(block);
         self.rotated.extend_from_slice(block);
-        let start = least_rotation(&self.rotated);
+        let (start, period) = least_rotation(&self.rotated);
         let rotated = &self.rotated[start..start + n];
-
-        let period = lyndon_prefix(rotated);
         debug_assert_eq!(n % period, 0);
         let copies = n / period;
         let root = &rotated[..period];
@@ -55,33 +53,50 @@ impl Bwt {
 }
 
 /// Start of the lexicographically least rotation of the block `doubled`
-/// holds twice (Duval's Lyndon factorization).
-const fn least_rotation(doubled: &[u8]) -> usize {
+/// holds twice, and the length of the Lyndon word it's a power of
+/// (Duval's Lyndon factorization).
+fn least_rotation(doubled: &[u8]) -> (usize, usize) {
     let n = doubled.len() / 2;
-    let (mut i, mut least) = (0, 0);
+    let (mut i, mut least, mut period) = (0, 0, n);
     while i < n {
         least = i;
         let (mut j, mut k) = (i + 1, i);
-        while j < 2 * n && doubled[k] <= doubled[j] {
-            k = if doubled[k] < doubled[j] { i } else { k + 1 };
+        while j < 2 * n {
+            if k == i {
+                // Nothing matched yet: bytes above the factor's first go by.
+                j += first_at_most(&doubled[j..2 * n], doubled[i]);
+                if j == 2 * n {
+                    break;
+                }
+            }
+            let (matched, next) = (doubled[k], doubled[j]);
+            if matched > next {
+                break;
+            }
+            k = if matched < next { i } else { k + 1 };
             j += 1;
         }
+        // The factor from `least` runs to the end, its period the root's.
+        period = j - k;
         while i <= k {
             i += j - k;
         }
     }
-    least
+    (least, period)
 }
 
-/// Length of the first factor of `s`'s Lyndon factorization: for a power
-/// `u^m` of a Lyndon word, `u`'s length.
-const fn lyndon_prefix(s: &[u8]) -> usize {
-    let (mut j, mut k) = (1, 0);
-    while j < s.len() && s[k] <= s[j] {
-        k = if s[k] < s[j] { 0 } else { k + 1 };
-        j += 1;
+/// Index of the first byte of `s` at most `max`, or `s.len()`: 16 bytes
+/// to a step, without a branch per byte.
+fn first_at_most(s: &[u8], max: u8) -> usize {
+    let mut skipped = 0;
+    for chunk in s.as_chunks::<16>().0 {
+        if chunk.iter().fold(u8::MAX, |least, &b| least.min(b)) <= max {
+            break;
+        }
+        skipped += 16;
     }
-    j - k
+    let rest = &s[skipped..];
+    skipped + rest.iter().position(|&b| b <= max).unwrap_or(rest.len())
 }
 
 #[cfg(test)]

@@ -4,7 +4,7 @@ use alloc::vec::Vec;
 
 use super::bitwriter::BitWriter;
 use super::bwt::Bwt;
-use super::huffman::{build_lengths, canonical_codes};
+use super::huffman::{canonical_codes, huffman_lengths, tuned_lengths};
 use super::mtf::Mtf;
 use crate::tables::{BLOCK_MAGIC, GROUP_SIZE, MAX_ALPHA_SIZE, MAX_GROUPS};
 
@@ -15,6 +15,7 @@ const LESSER_COST: u8 = 0;
 const GREATER_COST: u8 = 15;
 
 type Lens = [[u8; MAX_ALPHA_SIZE]; MAX_GROUPS];
+type Rfreq = [[u32; MAX_ALPHA_SIZE]; MAX_GROUPS];
 
 pub(super) struct BlockEncoder {
     bwt: Bwt,
@@ -119,35 +120,21 @@ impl BlockEncoder {
         }
 
         let mut rfreq = [[0u32; MAX_ALPHA_SIZE]; MAX_GROUPS];
-        for _ in 0..ITERATIONS {
-            // Every table's length for a symbol, side by side, so a group's
-            // costs add up as one vector.
-            let mut costs = [[0u16; 8]; MAX_ALPHA_SIZE];
-            for (v, cost) in costs[..alpha].iter_mut().enumerate() {
-                for t in 0..groups {
-                    cost[t] = u16::from(lens[t][v]);
-                }
-            }
-            rfreq = [[0u32; MAX_ALPHA_SIZE]; MAX_GROUPS];
-            self.selectors.clear();
-            for group in symbols.chunks(GROUP_SIZE) {
-                let mut total = [0u16; 8];
-                for &sym in group {
-                    for (sum, &c) in total.iter_mut().zip(&costs[usize::from(sym)]) {
-                        *sum += c;
-                    }
-                }
-                let best =
-                    (0..groups).fold(0, |best, t| if total[t] < total[best] { t } else { best });
-                self.selectors.push(best as u8);
-                for &sym in group {
-                    rfreq[best][usize::from(sym)] += 1;
-                }
-            }
+        for iteration in 1..=ITERATIONS {
+            self.assign_groups(lens, groups, &mut rfreq);
+            // Selection settles on Huffman codes; the tables sent also
+            // weigh what their lengths cost to send.
+            let build = if iteration == ITERATIONS {
+                tuned_lengths
+            } else {
+                huffman_lengths
+            };
             for (t_lens, t_freq) in lens.iter_mut().zip(&rfreq).take(groups) {
-                build_lengths(&t_freq[..alpha], &mut t_lens[..alpha]);
+                build(&t_freq[..alpha], &mut t_lens[..alpha]);
             }
         }
+        // The final tables may suit some groups better than their own.
+        self.assign_groups(lens, groups, &mut rfreq);
         let bits = lens
             .iter()
             .zip(&rfreq)
@@ -155,6 +142,46 @@ impl BlockEncoder {
             .map(|(l, f)| data_bits(&f[..alpha], &l[..alpha]))
             .sum();
         (groups, bits)
+    }
+
+    /// Codes each group with the table that takes the fewest bits for it
+    /// and its selector, and counts each table's symbols into `rfreq`.
+    #[allow(clippy::cast_possible_truncation)] // tables < 6
+    fn assign_groups(&mut self, lens: &Lens, groups: usize, rfreq: &mut Rfreq) {
+        let alpha = self.mtf.alpha_size;
+        // Every table's length for a symbol, side by side, so a group's
+        // costs add up as one vector.
+        let mut costs = [[0u16; 8]; MAX_ALPHA_SIZE];
+        for (v, cost) in costs[..alpha].iter_mut().enumerate() {
+            for t in 0..groups {
+                cost[t] = u16::from(lens[t][v]);
+            }
+        }
+        *rfreq = [[0u32; MAX_ALPHA_SIZE]; MAX_GROUPS];
+        self.selectors.clear();
+        let mut order: [u8; MAX_GROUPS] = [0, 1, 2, 3, 4, 5];
+        for group in self.mtf.symbols.chunks(GROUP_SIZE) {
+            let mut total = [0u16; 8];
+            for &sym in group {
+                for (sum, &c) in total.iter_mut().zip(&costs[usize::from(sym)]) {
+                    *sum += c;
+                }
+            }
+            // A selector costs its place in the move-to-front order, in bits.
+            for (pos, &t) in order.iter().enumerate().take(groups) {
+                total[usize::from(t)] += pos as u16;
+            }
+            let best = (0..groups).fold(0, |best, t| if total[t] < total[best] { t } else { best });
+            let pos = order
+                .iter()
+                .position(|&t| usize::from(t) == best)
+                .unwrap_or(0);
+            order[..=pos].rotate_right(1);
+            self.selectors.push(best as u8);
+            for &sym in group {
+                rfreq[best][usize::from(sym)] += 1;
+            }
+        }
     }
 }
 

@@ -1,5 +1,7 @@
 //! Undoing the first run-length stage, into output of any size.
 
+use crate::runs::first_run;
+
 /// Expands each run of 4 equal bytes by the count byte after it. A run at
 /// the very end of a block may lack its count, as libbzip2 allows.
 pub(super) struct Rle1Decoder {
@@ -23,7 +25,7 @@ impl Rle1Decoder {
     }
 
     /// Starts on `block`.
-    pub(super) const fn start(&mut self, block: &[u8]) {
+    pub(super) fn start(&mut self, block: &[u8]) {
         self.pos = 0;
         self.literal_end = literal_end(block, 0);
         self.run_left = 0;
@@ -67,18 +69,7 @@ impl Rle1Decoder {
 
 /// The end of the literals from `pos`: just past the next run of 4, or the
 /// end of the block.
-const fn literal_end(block: &[u8], mut pos: usize) -> usize {
-    while pos + 4 <= block.len() {
-        let byte = block[pos];
-        if block[pos + 1] != byte {
-            pos += 1;
-        } else if block[pos + 2] != byte {
-            pos += 2;
-        } else if block[pos + 3] != byte {
-            pos += 3;
-        } else {
-            return pos + 4;
-        }
-    }
-    block.len()
+fn literal_end(block: &[u8], pos: usize) -> usize {
+    let start = pos + first_run(&block[pos..]);
+    (start + 4).min(block.len())
 }

@@ -8,6 +8,7 @@
 mod bitreader;
 mod block;
 mod huffman;
+mod mtf;
 mod rle;
 mod stream;
 

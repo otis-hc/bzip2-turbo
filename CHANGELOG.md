@@ -8,6 +8,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Pre-1.0, a minor bump (`0.x`) is where breaking changes land; patch releases stay
 compatible.
 
+## [Unreleased]
+
+## [0.2.1] - 2026-12-20
+
+### Changed
+
+* Smaller output: the last round of table selection builds each table's
+  lengths to minimise the data plus the cost of sending the lengths, selectors
+  are priced by their move-to-front position, and groups are reassigned to
+  the final tables. On the benchmark corpus, output is now
+  smaller than libbzip2's at every level.
+* Faster compression: the encoder's move-to-front keeps each byte's rank and
+  updates all 256 at once, with no search or branch; SA-IS computes suffix
+  types without branches; the least rotation is found 16 bytes at a time
+  and gives the Lyndon period in the same pass; the first run-length stage
+  scans up to three bytes at a time for runs of four.
+* Faster decompression: the move-to-front list moves its first 16 positions
+  within one `u128`, and the first run-length stage finds runs as the
+  encoder does.
+
 ## [0.2.0] - 2026-11-28
 
 ### Changed

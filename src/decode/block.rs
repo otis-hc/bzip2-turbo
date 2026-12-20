@@ -9,6 +9,7 @@ use alloc::vec::Vec;
 
 use super::bitreader::BitReader;
 use super::huffman::Table;
+use super::mtf::MtfList;
 use crate::Error;
 use crate::tables::{
     GROUP_SIZE, MAX_ALPHA_SIZE, MAX_CODE_LEN, MAX_GROUPS, MAX_SELECTORS, MIN_GROUPS, RAND_NUMS,
@@ -57,7 +58,7 @@ struct Symbols {
     len: usize,
     run: usize,
     digits: u32,
-    order: [u8; 256],
+    order: MtfList,
 }
 
 pub(super) struct BlockDecoder {
@@ -93,7 +94,7 @@ impl BlockDecoder {
                 len: 0,
                 run: 0,
                 digits: 0,
-                order: [0; 256],
+                order: MtfList::new(&[]),
             },
             tt: Vec::new(),
             lf: Vec::new(),
@@ -153,8 +154,8 @@ impl BlockDecoder {
                     self.symbols.group = 0;
                     self.symbols.len = 0;
                     (self.symbols.run, self.symbols.digits) = (0, 0);
-                    self.symbols.order[..in_use].copy_from_slice(&self.header.used[..in_use]);
-                    self.tt.clear();
+                    self.symbols.order = MtfList::new(&self.header.used[..in_use]);
+                    // Symbols overwrite every entry the block uses.
                     self.tt.resize(max_len, 0);
                     self.part = Part::Symbols;
                 }
@@ -358,7 +359,7 @@ impl Symbols {
                 continue;
             }
             if run > 0 {
-                let byte = self.order[0];
+                let byte = self.order.front();
                 let dst = tt.get_mut(len..len + run).ok_or(Error::InvalidData)?;
                 dst.fill(u32::from(byte));
                 len += run;
@@ -369,10 +370,7 @@ impl Symbols {
                 break;
             }
             // `sym < eob`, so the position is a used one.
-            let pos = usize::from(sym - 1);
-            let byte = self.order[pos];
-            self.order.copy_within(0..pos, 1);
-            self.order[0] = byte;
+            let byte = self.order.take(usize::from(sym - 1));
             *tt.get_mut(len).ok_or(Error::InvalidData)? = u32::from(byte);
             len += 1;
         }

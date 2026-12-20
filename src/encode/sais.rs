@@ -42,9 +42,10 @@ pub(super) const fn index(v: i32) -> usize {
     v as usize
 }
 
-/// Position `j`, complemented if `flip`.
+/// Position `j`, complemented if `flip`, without a branch: types are
+/// unpredictable.
 const fn entry(j: usize, flip: bool) -> i32 {
-    if flip { !pos(j) } else { pos(j) }
+    pos(j) ^ -(flip as i32)
 }
 
 /// Sets `sa` to the suffix array of `text`, whose symbols are below
@@ -185,7 +186,7 @@ fn sort_lms_substrings<T: Symbol>(text: &[T], sa: &mut [i32], counts: &[i32], bu
         if induced > 0 {
             let j = index(induced) - 1;
             let sym = text[j].index();
-            sa[index(bucket[sym])] = entry(j, j > 0 && text[j - 1] < text[j]);
+            sa[index(bucket[sym])] = entry(j, text[j.saturating_sub(1)] < text[j]);
             bucket[sym] += 1;
             sa[i] = 0;
         } else if induced < 0 {
@@ -202,7 +203,7 @@ fn sort_lms_substrings<T: Symbol>(text: &[T], sa: &mut [i32], counts: &[i32], bu
             let j = index(induced) - 1;
             let sym = text[j].index();
             bucket[sym] -= 1;
-            sa[index(bucket[sym])] = entry(j, j > 0 && text[j - 1] > text[j]);
+            sa[index(bucket[sym])] = entry(j, text[j.saturating_sub(1)] > text[j]);
             sa[i] = 0;
         }
     }
@@ -244,7 +245,10 @@ fn name_lms_substrings<T: Symbol>(text: &[T], sa: &mut [i32], lms: &[i32]) -> us
             && len == prev_len
             && at + len <= n
             && prev + len <= n
-            && text[at..at + len] == text[prev..prev + len];
+            && text[at..at + len]
+                .iter()
+                .zip(&text[prev..prev + len])
+                .all(|(a, b)| a == b);
         if !same {
             names += 1;
         }
@@ -271,7 +275,7 @@ fn induce<T: Symbol>(text: &[T], sa: &mut [i32], counts: &[i32], bucket: &mut [i
         if induced > 0 {
             let j = index(induced) - 1;
             let sym = text[j].index();
-            sa[index(bucket[sym])] = entry(j, j > 0 && text[j - 1] < text[j]);
+            sa[index(bucket[sym])] = entry(j, text[j.saturating_sub(1)] < text[j]);
             bucket[sym] += 1;
         }
     }
@@ -284,7 +288,7 @@ fn induce<T: Symbol>(text: &[T], sa: &mut [i32], counts: &[i32], bucket: &mut [i
             let j = index(induced) - 1;
             let sym = text[j].index();
             bucket[sym] -= 1;
-            sa[index(bucket[sym])] = entry(j, j == 0 || text[j - 1] > text[j]);
+            sa[index(bucket[sym])] = entry(j, j == 0 || text[j.saturating_sub(1)] > text[j]);
         } else {
             sa[i] = !induced;
         }

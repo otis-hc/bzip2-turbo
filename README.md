@@ -5,12 +5,12 @@
 [![MSRV](https://img.shields.io/crates/msrv/bzip2-turbo-rs)](https://crates.io/crates/bzip2-turbo-rs)
 [![License](https://img.shields.io/crates/l/bzip2-turbo-rs)](https://crates.io/crates/bzip2-turbo-rs)
 
-**A bzip2 codec in safe Rust that compresses ~25% faster than libbzip2 and decodes 1.5×
-faster.**
+**A bzip2 codec in safe Rust that compresses 1.5× faster than libbzip2, decodes 1.9×
+faster, and writes smaller files.**
 
-* **Same output size** as libbzip2. Any bzip2 decoder reads it.
+* **Smaller output** than libbzip2 by about 0.15% on our benchmark corpus. Any bzip2 decoder reads it.
 * **Linear-time sorting.** SA-IS sorts any input in linear time, including repetitive data.
-  It's 2.8× faster than libbzip2 on XML.
+  It's 3.4× faster than libbzip2 on XML.
 * **Safe.** `#![forbid(unsafe_code)]`, `no_std` with `alloc` (`default-features = false`).
   One dependency: [`crc-turbo-rs`](https://crates.io/crates/crc-turbo-rs) for SIMD CRC-32.
 * **Streaming.** Works in pieces of any size, with `Read`/`Write` adapters under `std` (on by default).
@@ -61,15 +61,16 @@ libbzip2's level-9 stream.
 
 | Library | Lang | `unsafe` | Level 1 | Level 9 | Decode |
 | :--- | :---: | :---: | ---: | ---: | ---: |
-| **bzip2-turbo-rs** | Rust | none | 23.9 (37.30%) | 25.0 (**33.66%**) | 70.2 |
-| [bzip2-turbo](https://crates.io/crates/bzip2-turbo) | Rust | yes | **28.9** (**37.14%**) | **30.1** (**33.66%**) | **70.6** |
-| [libbzip2](https://sourceware.org/bzip2/) | C | — | 19.9 (**37.14%**) | 19.5 (33.67%) | 41.1 |
-| [libbz2-rs-sys](https://crates.io/crates/libbz2-rs-sys) | Rust | yes | 21.6 (**37.14%**) | 21.0 (33.67%) | 45.1 |
-| [bzip2-rs](https://crates.io/crates/bzip2-rs) | Rust | none | — | — | 45.0 |
+| **bzip2-turbo-rs** | Rust | none | **29.7** (**37.07%**) | **32.1** (**33.63%**) | **79.8** |
+| [bzip2-turbo](https://crates.io/crates/bzip2-turbo) | Rust | yes | 29.0 (37.14%) | 30.2 (33.66%) | 70.1 |
+| [libbzip2](https://sourceware.org/bzip2/) | C | — | 20.0 (37.14%) | 19.7 (33.67%) | 41.1 |
+| [libbz2-rs-sys](https://crates.io/crates/libbz2-rs-sys) | Rust | yes | 21.5 (37.14%) | 21.0 (33.67%) | 46.1 |
+| [bzip2-rs](https://crates.io/crates/bzip2-rs) | Rust | none | — | — | 44.7 |
 
 How much faster than libbzip2 it is depends on the input. Level 9 relative to libbzip2:
-`xml` 2.78×, `dickens` 1.29×, `ooffice` 1.05×, `x-ray` 0.95×. The 7-Zip port
-`bzip2-turbo` is ~20% faster still, but it uses `unsafe` and is LGPL-licensed.
+`xml` 3.39×, `dickens` 1.58×, `ooffice` 1.34×, `x-ray` 1.28×. The 7-Zip port
+`bzip2-turbo` (`unsafe`, LGPL) compresses `dickens` and `xml` up to 2.5% faster, and is
+slower on the rest.
 
 <details>
 <summary>Reproducing</summary>
@@ -112,9 +113,6 @@ Correctness is covered by:
 **How is it faster than libbzip2?** By sorting differently. Turning the block to its least
 rotation makes rotation order a suffix order, which SA-IS sorts in linear time. Decoding
 walks the inverse BWT along two chains at once to hide memory latency.
-
-**Why is `x-ray` slower?** Binary data with few long repeats suits libbzip2's quicksort,
-and SA-IS pays for its scattered memory accesses there.
 
 **Memory?** About 13 bytes per block byte to compress (12 MB at level 9), and 9 to
 decompress.
