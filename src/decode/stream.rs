@@ -57,6 +57,8 @@ pub struct DecompressStream {
     /// Bits already read of the first byte of `held`, or of the next
     /// input if nothing is held.
     bit: u32,
+    /// The error the stream failed with, if it has.
+    failed: Option<Error>,
 }
 
 impl core::fmt::Debug for DecompressStream {
@@ -79,6 +81,7 @@ impl DecompressStream {
             decoder: Decompressor::new(),
             held: Vec::new(),
             bit: 0,
+            failed: None,
         }
     }
 
@@ -87,6 +90,7 @@ impl DecompressStream {
         self.decoder.reset();
         self.held.clear();
         self.bit = 0;
+        self.failed = None;
     }
 
     /// Decodes from `input` into `output`, as far as either goes.
@@ -100,9 +104,18 @@ impl DecompressStream {
     /// # Errors
     ///
     /// Any [`Error`] but [`Error::BufferTooSmall`] and
-    /// [`Error::UnexpectedEof`], if the stream is invalid. The decoder must
-    /// then be [`reset`](Self::reset) before it's used again.
+    /// [`Error::UnexpectedEof`], if the stream is invalid. Every call then
+    /// returns the same error until a [`reset`](Self::reset).
     pub fn decompress(&mut self, input: &[u8], output: &mut [u8]) -> Result<StreamResult, Error> {
+        if let Some(error) = self.failed {
+            return Err(error);
+        }
+        let result = self.advance(input, output);
+        self.failed = result.err();
+        result
+    }
+
+    fn advance(&mut self, input: &[u8], output: &mut [u8]) -> Result<StreamResult, Error> {
         let mut consumed = 0;
         let mut written = 0;
         if !self.held.is_empty() {
@@ -151,9 +164,9 @@ impl DecompressStream {
 }
 
 /// A bit position as a byte and a bit within it.
-#[allow(clippy::cast_possible_truncation)] // < 8
-const fn split(position: usize) -> (usize, u32) {
-    (position / 8, (position % 8) as u32)
+#[allow(clippy::cast_possible_truncation)] // a byte's index in a slice, and < 8
+const fn split(position: u64) -> (usize, u32) {
+    ((position / 8) as usize, (position % 8) as u32)
 }
 
 const fn result(consumed: usize, written: usize, stop: Stop) -> StreamResult {

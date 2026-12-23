@@ -1,6 +1,7 @@
 //! [`std::io`] adapters over [`CompressStream`] and [`DecompressStream`].
 
 use std::io::{self, BufRead, Read, Write};
+use std::ops::Range;
 use std::vec;
 use std::vec::Vec;
 
@@ -18,6 +19,7 @@ impl From<Error> for io::Error {
 /// Compresses what's written to it into a writer.
 ///
 /// [`flush`](Write::flush) ends the current block, as [`Flush::Block`].
+/// After an error from the writer, a `write` or `flush` can be tried again.
 /// The stream must be ended with [`finish`](Self::finish): dropped without
 /// it, the output lacks its end.
 ///
@@ -37,6 +39,9 @@ pub struct Encoder<W: Write> {
     writer: W,
     stream: CompressStream,
     chunk: Vec<u8>,
+    /// The part of `chunk` not written yet. An error from the writer leaves
+    /// it here, so the call can be tried again.
+    pending: Range<usize>,
 }
 
 impl<W: Write> Encoder<W> {
@@ -46,6 +51,7 @@ impl<W: Write> Encoder<W> {
             writer,
             stream: CompressStream::new(level),
             chunk: vec![0; CHUNK_LEN],
+            pending: 0..0,
         }
     }
 
@@ -74,12 +80,25 @@ impl<W: Write> Encoder<W> {
     /// Writes out what `flush` calls for.
     fn drain(&mut self, flush: Flush) -> io::Result<()> {
         loop {
+            self.write_pending()?;
             let r = self.stream.compress(&[], &mut self.chunk, flush);
-            self.writer.write_all(&self.chunk[..r.written])?;
+            self.pending = 0..r.written;
             if r.status == Status::StreamEnd || r.written < self.chunk.len() {
-                return Ok(());
+                return self.write_pending();
             }
         }
+    }
+
+    fn write_pending(&mut self) -> io::Result<()> {
+        while !self.pending.is_empty() {
+            match self.writer.write(&self.chunk[self.pending.clone()]) {
+                Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+                Ok(n) => self.pending.start += n,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(())
     }
 }
 
@@ -89,8 +108,9 @@ impl<W: Write> Write for Encoder<W> {
             return Ok(0);
         }
         loop {
+            self.write_pending()?;
             let r = self.stream.compress(buf, &mut self.chunk, Flush::None);
-            self.writer.write_all(&self.chunk[..r.written])?;
+            self.pending = 0..r.written;
             if r.consumed > 0 {
                 return Ok(r.consumed);
             }

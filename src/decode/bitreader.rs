@@ -100,17 +100,22 @@ impl<'a> BitReader<'a> {
     }
 
     /// Bits consumed so far.
-    pub(super) const fn position(&self) -> usize {
-        self.pos * 8 - self.bitcount as usize
+    pub(super) const fn position(&self) -> u64 {
+        self.pos as u64 * 8 - self.bitcount as u64
+    }
+
+    /// Bits of the input. 64-bit, as 512 MiB has 2^32 of them.
+    const fn len(&self) -> u64 {
+        self.data.len() as u64 * 8
     }
 
     /// Bits of the input not yet consumed.
-    pub(super) const fn bits_left(&self) -> usize {
-        (self.data.len() * 8).saturating_sub(self.position())
+    pub(super) const fn bits_left(&self) -> u64 {
+        self.len().saturating_sub(self.position())
     }
 
     /// Whether more bits were consumed than the input has.
     pub(super) const fn overran(&self) -> bool {
-        self.position() > self.data.len() * 8
+        self.position() > self.len()
     }
 }

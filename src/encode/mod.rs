@@ -21,7 +21,7 @@ pub use stream::CompressStream;
 /// A compression level: the block size, in units of 100 000 bytes.
 ///
 /// Larger blocks give the BWT more context, so compress better, at the cost
-/// of memory (about 13 bytes per byte of block to compress, 9 to
+/// of memory (about 13 bytes per byte of block to compress, 6 to
 /// decompress) and a little speed.
 ///
 /// # Example
@@ -74,7 +74,7 @@ impl Default for Level {
 /// fraction of the input.
 #[must_use]
 pub const fn compress_bound(len: usize) -> usize {
-    len + len / 4 + len / 64 + 512
+    len.saturating_add(len / 4 + len / 64 + 512)
 }
 
 /// A reusable bzip2 encoder.

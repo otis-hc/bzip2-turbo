@@ -28,7 +28,7 @@ dependencies = [
 
 [[package]]
 name = "bzip2-turbo-rs"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "crc-turbo-rs",
 ]
@@ -53,15 +53,15 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "cpu-dispatch"
-version = "0.1.3"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5fba338cbac7bdcc61cbd30695550e0b36ed2fd09b72000a1dd19088fc4fc266"
+checksum = "bb73bb7c38702f9240b25ef5ce8c9ae72554a8cf835f72a73865795a343f1335"
 
 [[package]]
 name = "crc-turbo-rs"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3d79bb598fdeb9b48ec153baae4eaaa58933e26be4673b807cfd82558d3ff91b"
+checksum = "f9e4ee6e31862ca7cd18b6512c25ba517c616b16701f30531186cae1b321bd74"
 dependencies = [
  "cpu-dispatch",
 ]

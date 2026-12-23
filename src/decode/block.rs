@@ -1,4 +1,4 @@
-//! One block: tables, Huffman and MTF/RLE2 decoding, and the inverse BWT.
+//! One block: tables, then Huffman and MTF/RLE2 decoding.
 //!
 //! Decoding is resumable: [`BlockDecoder::decode`] goes as far as its input
 //! does and picks up there on the next call. Each step either checks that
@@ -9,6 +9,7 @@ use alloc::vec::Vec;
 
 use super::bitreader::BitReader;
 use super::huffman::Table;
+use super::ibwt::InverseBwt;
 use super::mtf::MtfList;
 use crate::Error;
 use crate::tables::{
@@ -19,8 +20,10 @@ use crate::tables::{
 /// RUNA/RUNB digits past this many would describe a run longer than any
 /// block.
 const MAX_RUN_DIGITS: u32 = 21;
+/// Entries a block's array starts with.
+const MIN_ENTRIES: usize = 1 << 12;
 /// The most bits one group of symbols takes.
-const GROUP_BITS: usize = GROUP_SIZE * MAX_CODE_LEN;
+const GROUP_BITS: u64 = (GROUP_SIZE * MAX_CODE_LEN) as u64;
 
 /// The fields before the selectors.
 #[derive(Clone, Copy)]
@@ -68,10 +71,9 @@ pub(super) struct BlockDecoder {
     header: Header,
     part: Part,
     symbols: Symbols,
-    /// The last column, then `(next row << 8) | byte` walking forwards.
+    /// The last column, a byte to an entry.
     tt: Vec<u32>,
-    /// `(previous row << 8) | byte`, walking backwards.
-    lf: Vec<u32>,
+    ibwt: InverseBwt,
 }
 
 impl BlockDecoder {
@@ -97,7 +99,7 @@ impl BlockDecoder {
                 order: MtfList::new(&[]),
             },
             tt: Vec::new(),
-            lf: Vec::new(),
+            ibwt: InverseBwt::new(),
         }
     }
 
@@ -155,19 +157,18 @@ impl BlockDecoder {
                     self.symbols.len = 0;
                     (self.symbols.run, self.symbols.digits) = (0, 0);
                     self.symbols.order = MtfList::new(&self.header.used[..in_use]);
-                    // Symbols overwrite every entry the block uses.
-                    self.tt.resize(max_len, 0);
+                    self.tt.truncate(max_len);
                     self.part = Part::Symbols;
                 }
                 Part::Symbols => {
-                    if !self.decode_symbols(br)? {
+                    if !self.decode_symbols(br, max_len)? {
                         return Ok(false);
                     }
                     let (orig_ptr, len) = (self.header.orig_ptr, self.symbols.len);
                     if orig_ptr >= len {
                         return Err(Error::InvalidData);
                     }
-                    self.inverse_bwt(orig_ptr, len, out);
+                    self.ibwt.run(&mut self.tt[..len], orig_ptr, out);
                     if self.header.randomised {
                         derandomise(out);
                     }
@@ -188,7 +189,7 @@ impl BlockDecoder {
     ) -> Result<bool, Error> {
         let groups = self.header.groups;
         while read < self.header.selectors {
-            if br.bits_left() < MAX_GROUPS {
+            if br.bits_left() < MAX_GROUPS as u64 {
                 self.part = Part::Selectors { order, read };
                 return Ok(false);
             }
@@ -254,7 +255,7 @@ impl BlockDecoder {
     /// Huffman-decodes the MTF/RLE2 symbols into `self.tt`, a group at a
     /// time. A group near the end of the input may not be all there, so
     /// it's tried from a saved state.
-    fn decode_symbols(&mut self, br: &mut BitReader<'_>) -> Result<bool, Error> {
+    fn decode_symbols(&mut self, br: &mut BitReader<'_>, max_len: usize) -> Result<bool, Error> {
         #[allow(clippy::cast_possible_truncation)] // < 258
         let eob = self.header.in_use as u16 + 1;
         // Kept local through the hot loop, and stored back on the way out.
@@ -262,7 +263,7 @@ impl BlockDecoder {
         while let Some(&sel) = self.selectors.get(symbols.group) {
             let table = &self.tables[usize::from(sel)];
             let saved = (br.bits_left() < GROUP_BITS).then(|| (*br, symbols.clone()));
-            let done = symbols.decode_group(br, table, &mut self.tt, eob);
+            let done = symbols.decode_group(br, table, &mut self.tt, max_len, eob);
             if let Some((br_saved, symbols_saved)) = saved
                 && br.overran()
             {
@@ -278,58 +279,6 @@ impl BlockDecoder {
         // The selectors ran out before end-of-block.
         Err(Error::InvalidData)
     }
-
-    /// Undoes the BWT of the `len`-byte last column in `self.tt`, whose
-    /// first row is `orig_ptr`, into `out`.
-    ///
-    /// The walk is a chain of dependent loads over megabytes, so it runs
-    /// two at once: forwards from the start of the block, and backwards
-    /// (by the LF mapping) from its end.
-    #[allow(clippy::cast_possible_truncation)] // rows < 2^24, bytes in the low 8 bits
-    fn inverse_bwt(&mut self, orig_ptr: usize, len: usize, out: &mut Vec<u8>) {
-        let tt = &mut self.tt[..len];
-        let mut counts = [0u32; 256];
-        for &entry in tt.iter() {
-            counts[entry as usize & 0xFF] += 1;
-        }
-        let mut next = [0u32; 256];
-        let mut sum = 0;
-        for (slot, &count) in next.iter_mut().zip(&counts) {
-            *slot = sum;
-            sum += count;
-        }
-
-        self.lf.clear();
-        self.lf.resize(len, 0);
-        let lf = &mut self.lf[..];
-        for i in 0..len {
-            let byte = tt[i] & 0xFF;
-            let row = next[byte as usize];
-            next[byte as usize] += 1;
-            tt[row as usize] |= (i as u32) << 8;
-            lf[i] = (row << 8) | byte;
-        }
-
-        out.clear();
-        out.resize(len, 0);
-        let half = len / 2;
-        let (front, back) = out.split_at_mut(half);
-        let mut fwd = tt[orig_ptr] >> 8;
-        let mut bwd = orig_ptr as u32;
-        let mut back = back.iter_mut().rev();
-        for (f, b) in front.iter_mut().zip(back.by_ref()) {
-            let e = tt[fwd as usize];
-            *f = e as u8;
-            fwd = e >> 8;
-            let e = lf[bwd as usize];
-            *b = e as u8;
-            bwd = e >> 8;
-        }
-        // An odd length leaves one byte for the backward walk.
-        for b in back {
-            *b = lf[bwd as usize] as u8;
-        }
-    }
 }
 
 impl Symbols {
@@ -342,7 +291,8 @@ impl Symbols {
         &mut self,
         br: &mut BitReader<'_>,
         table: &Table,
-        tt: &mut [u32],
+        tt: &mut Vec<u32>,
+        max_len: usize,
         eob: u16,
     ) -> Result<bool, Error> {
         let (mut len, mut run, mut digits) = (self.len, self.run, self.digits);
@@ -360,9 +310,12 @@ impl Symbols {
             }
             if run > 0 {
                 let byte = self.order.front();
-                let dst = tt.get_mut(len..len + run).ok_or(Error::InvalidData)?;
-                dst.fill(u32::from(byte));
-                len += run;
+                let end = len + run;
+                if end > tt.len() {
+                    grow(tt, end, max_len)?;
+                }
+                tt[len..end].fill(u32::from(byte));
+                len = end;
                 (run, digits) = (0, 0);
             }
             if sym == eob {
@@ -371,13 +324,33 @@ impl Symbols {
             }
             // `sym < eob`, so the position is a used one.
             let byte = self.order.take(usize::from(sym - 1));
-            *tt.get_mut(len).ok_or(Error::InvalidData)? = u32::from(byte);
+            if len >= tt.len() {
+                grow(tt, len + 1, max_len)?;
+            }
+            tt[len] = u32::from(byte);
             len += 1;
         }
         (self.len, self.run, self.digits) = (len, run, digits);
         self.group += 1;
         Ok(done)
     }
+}
+
+/// Makes room for `len` entries, doubling so that a small block costs
+/// little.
+///
+/// # Errors
+///
+/// [`Error::InvalidData`] if a block can't be that long.
+#[cold]
+fn grow(tt: &mut Vec<u32>, len: usize, max_len: usize) -> Result<(), Error> {
+    if len > max_len {
+        return Err(Error::InvalidData);
+    }
+    let entries = (len * 2).clamp(MIN_ENTRIES, max_len);
+    tt.reserve_exact(entries - tt.len());
+    tt.resize(entries, 0);
+    Ok(())
 }
 
 /// Reads the fields before the selectors.

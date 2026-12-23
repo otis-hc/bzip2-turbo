@@ -8,6 +8,7 @@
 mod bitreader;
 mod block;
 mod huffman;
+mod ibwt;
 mod mtf;
 mod rle;
 mod stream;
@@ -22,8 +23,10 @@ use block::BlockDecoder;
 use rle::Rle1Decoder;
 pub use stream::DecompressStream;
 
-/// Output [`Decompressor::decompress`] reserves at least, at a time.
+/// The least and most output [`Decompressor::decompress`] makes room for by
+/// the size of its input, which may not be a valid stream.
 const MIN_GROWTH: usize = 1 << 16;
+const MAX_GUESS: usize = 1 << 24;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Stage {
@@ -49,7 +52,7 @@ enum Stop {
 
 /// A reusable bzip2 decoder.
 ///
-/// Holds the Huffman tables and the inverse BWT's arrays (about 9 bytes
+/// Holds the Huffman tables and the inverse BWT's arrays (about 6 bytes
 /// per byte of block), so one decoder can be kept and reused instead of
 /// allocating per stream.
 ///
@@ -116,17 +119,21 @@ impl Decompressor {
     pub fn decompress(&mut self, input: &[u8]) -> Result<Vec<u8>, Error> {
         self.reset();
         let mut br = BitReader::new(input);
+        let guess = input.len().saturating_mul(4).clamp(MIN_GROWTH, MAX_GUESS);
         let mut out = Vec::new();
+        let mut len = 0;
         loop {
-            let len = out.len();
-            let growth = len.max(input.len().saturating_mul(4)).max(MIN_GROWTH);
-            out.resize(len.saturating_add(growth), 0);
+            // The first pass has no room, so nothing is allocated for the
+            // output until a block has decoded.
             let (written, stop) = self.run(&mut br, &mut out[len..])?;
-            out.truncate(len + written);
+            len += written;
             match stop {
-                Stop::StreamEnd => return Ok(out),
+                Stop::StreamEnd => {
+                    out.truncate(len);
+                    return Ok(out);
+                }
                 Stop::NeedInput => return Err(Error::UnexpectedEof),
-                Stop::OutputFull => {}
+                Stop::OutputFull => out.resize(len.saturating_add(len.max(guess)), 0),
             }
         }
     }

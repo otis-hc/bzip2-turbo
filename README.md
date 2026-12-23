@@ -5,7 +5,7 @@
 [![MSRV](https://img.shields.io/crates/msrv/bzip2-turbo-rs)](https://crates.io/crates/bzip2-turbo-rs)
 [![License](https://img.shields.io/crates/l/bzip2-turbo-rs)](https://crates.io/crates/bzip2-turbo-rs)
 
-**A bzip2 codec in safe Rust that compresses 1.5× faster than libbzip2, decodes 1.9×
+**A bzip2 codec in safe Rust that compresses 1.5× faster than libbzip2, decodes 2.8×
 faster, and writes smaller files.**
 
 * **Smaller output** than libbzip2 by about 0.15% on our benchmark corpus. Any bzip2 decoder reads it.
@@ -61,16 +61,16 @@ libbzip2's level-9 stream.
 
 | Library | Lang | `unsafe` | Level 1 | Level 9 | Decode |
 | :--- | :---: | :---: | ---: | ---: | ---: |
-| **bzip2-turbo-rs** | Rust | none | **29.7** (**37.07%**) | **32.1** (**33.63%**) | **79.8** |
-| [bzip2-turbo](https://crates.io/crates/bzip2-turbo) | Rust | yes | 29.0 (37.14%) | 30.2 (33.66%) | 70.1 |
-| [libbzip2](https://sourceware.org/bzip2/) | C | — | 20.0 (37.14%) | 19.7 (33.67%) | 41.1 |
-| [libbz2-rs-sys](https://crates.io/crates/libbz2-rs-sys) | Rust | yes | 21.5 (37.14%) | 21.0 (33.67%) | 46.1 |
-| [bzip2-rs](https://crates.io/crates/bzip2-rs) | Rust | none | — | — | 44.7 |
+| **bzip2-turbo-rs** | Rust | none | **30.4** (**37.07%**) | **32.3** (**33.63%**) | **117.4** |
+| [bzip2-turbo](https://crates.io/crates/bzip2-turbo) | Rust | yes | 28.9 (37.14%) | 30.2 (33.66%) | 69.3 |
+| [libbzip2](https://sourceware.org/bzip2/) | C | — | 20.1 (37.14%) | 19.4 (33.67%) | 41.5 |
+| [libbz2-rs-sys](https://crates.io/crates/libbz2-rs-sys) | Rust | yes | 21.4 (37.14%) | 20.6 (33.67%) | 46.2 |
+| [bzip2-rs](https://crates.io/crates/bzip2-rs) | Rust | none | — | — | 45.5 |
 
 How much faster than libbzip2 it is depends on the input. Level 9 relative to libbzip2:
-`xml` 3.39×, `dickens` 1.58×, `ooffice` 1.34×, `x-ray` 1.28×. The 7-Zip port
-`bzip2-turbo` (`unsafe`, LGPL) compresses `dickens` and `xml` up to 2.5% faster, and is
-slower on the rest.
+`xml` 3.42×, `dickens` 1.62×, `ooffice` 1.38×, `x-ray` 1.29×. The 7-Zip port
+`bzip2-turbo` (`unsafe`, LGPL) compresses `xml` about 1% faster, and is slower on the
+rest.
 
 <details>
 <summary>Reproducing</summary>
@@ -112,9 +112,9 @@ Correctness is covered by:
 
 **How is it faster than libbzip2?** By sorting differently. Turning the block to its least
 rotation makes rotation order a suffix order, which SA-IS sorts in linear time. Decoding
-walks the inverse BWT along two chains at once to hide memory latency.
+follows eight pieces of the inverse BWT's chain at once to hide memory latency.
 
-**Memory?** About 13 bytes per block byte to compress (12 MB at level 9), and 9 to
+**Memory?** About 13 bytes per block byte to compress (12 MB at level 9), and 6 to
 decompress.
 
 **Sync flush?** bzip2 has no byte-aligned one. A block flush leaves up to 7 bits buffered

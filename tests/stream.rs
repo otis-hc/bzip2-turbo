@@ -126,6 +126,69 @@ fn decoder_reads_concatenated_streams_and_stops_at_their_end() {
     );
 }
 
+#[test]
+fn decoder_stays_failed_until_reset() {
+    let data = compressible(5000);
+    let good = compress(&data, Level::FASTEST);
+    let mut bad = good.clone();
+    bad[10] ^= 1; // the block's CRC
+    let mut stream = DecompressStream::new();
+    let mut out = vec![0; data.len() + 1];
+    for input in [&bad[..], &good, &[]] {
+        assert_eq!(
+            stream.decompress(input, &mut out),
+            Err(Error::ChecksumMismatch)
+        );
+    }
+    stream.reset();
+    let r = stream.decompress(&good, &mut out).unwrap();
+    assert_eq!((r.written, r.status), (data.len(), Status::StreamEnd));
+    assert_eq!(out[..r.written], data);
+}
+
+/// A writer that takes a few bytes at a time and is often not ready.
+#[cfg(feature = "std")]
+struct Reluctant(Vec<u8>);
+
+#[cfg(feature = "std")]
+impl std::io::Write for Reluctant {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let mut rng = rand::rng();
+        if rng.random_bool(0.3) {
+            return Err(std::io::ErrorKind::WouldBlock.into());
+        }
+        let n = buf.len().min(rng.random_range(1..5000));
+        self.0.extend_from_slice(&buf[..n]);
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[cfg(feature = "std")]
+#[test]
+fn io_encoder_retries_after_writer_errors() {
+    use std::io::Write;
+
+    let data = random_bytes(300_000);
+    let mut encoder = bzip2_turbo_rs::io::Encoder::new(Reluctant(Vec::new()), Level::FASTEST);
+    let mut rest = &data[..];
+    while !rest.is_empty() {
+        if let Ok(n) = encoder.write(&rest[..rest.len().min(70_000)]) {
+            rest = &rest[n..];
+        }
+    }
+    while encoder.flush().is_err() {}
+
+    // `finish` can't be retried, so the stream is checked up to its end.
+    let mut out = Vec::new();
+    let status = decompress_in_pieces(&mut DecompressStream::new(), &encoder.get_ref().0, &mut out);
+    assert_eq!(status, Ok(Status::Ok));
+    assert!(data.starts_with(&out) && out.len() > data.len() / 2);
+}
+
 #[cfg(feature = "std")]
 #[test]
 fn io_adapters_roundtrip() {
